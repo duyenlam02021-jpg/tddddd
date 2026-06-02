@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Luyện Phát Âm Tiếng Trung Phồn Thể</title>
+    <script src="https://aka.ms/csspeech/jsbrowserpackage"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f0f2f5; text-align: center; padding: 20px; }
+        .container { max-width: 700px; margin: 0 auto; background: white; padding: 30px; border-radius: 15px; shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        
+        /* Chọn cấp độ */
+        .mode-selector { margin-bottom: 25px; display: flex; justify-content: center; gap: 10px; }
+        .mode-btn { padding: 8px 15px; border: 2px solid #1e90ff; background: white; cursor: pointer; border-radius: 20px; transition: 0.3s; }
+        .mode-btn.active { background: #1e90ff; color: white; }
+
+        .practice-area { min-height: 150px; display: flex; flex-direction: column; justify-content: center; background: #fafafa; border-radius: 10px; margin-bottom: 20px; padding: 20px; }
+        
+        /* Hiển thị Chữ và Pinyin */
+        .text-display { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; }
+        .word-box { display: flex; flex-direction: column; align-items: center; }
+        .pinyin { font-size: 16px; color: #666; margin-bottom: 5px; }
+        .char { font-size: 40px; font-weight: bold; color: #2d3436; transition: 0.3s; }
+        
+        /* Trạng thái màu sắc */
+        .correct { color: #2ecc71 !important; }
+        .incorrect { color: #e74c3c !important; }
+
+        .btn-main { background: #1e90ff; color: white; border: none; padding: 15px 40px; font-size: 18px; border-radius: 30px; cursor: pointer; }
+        .btn-main:disabled { background: #ccc; }
+
+        .result-panel { margin-top: 20px; }
+        .score-val { font-size: 32px; font-weight: bold; color: #1e90ff; }
+        .status-msg { color: #f39c12; margin-top: 10px; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Luyện Phát Âm Tiếng Trung</h1>
+    
+    <div class="mode-selector">
+        <button class="mode-btn active" onclick="changeMode(1)">1 Từ</button>
+        <button class="mode-btn" onclick="changeMode(2)">2 Từ</button>
+        <button class="mode-btn" onclick="changeMode(3)">3 Từ</button>
+    </div>
+
+    <div class="practice-area">
+        <div id="textDisplay" class="text-display">
+            <!-- Nội dung sẽ tự động sinh ra ở đây -->
+        </div>
+    </div>
+
+    <button id="startBtn" class="btn-main">Nhấn để nói</button>
+    
+    <div class="result-panel">
+        <div id="statusText" class="status-msg">Chọn cấp độ và bắt đầu</div>
+        <div id="scoreDisplay" class="score-val"></div>
+    </div>
+</div>
+
+<script>
+    // === CẤU HÌNH AZURE ===
+    const subscriptionKey = "YOUR_AZURE_KEY"; 
+    const serviceRegion = "YOUR_AZURE_REGION";
+// Dữ liệu mẫu (Phồn thể - Pinyin)
+    const library = {
+        1: [{ char: "學", pinyin: "xué" }, { char: "好", pinyin: "hǎo" }, { char: "聽", pinyin: "tīng" }],
+        2: [{ char: "朋友", pinyin: "péng yǒu" }, { char: "謝謝", pinyin: "xiè xiè" }, { char: "再見", pinyin: "zài jiàn" }],
+        3: [{ char: "我愛你", pinyin: "wǒ ài nǐ" }, { char: "好漂亮", pinyin: "hǎo piào liàng" }, { char: "沒關係", pinyin: "méi guān xì" }]
+    };
+
+    let currentMode = 1;
+    let currentText = "";
+    const startBtn = document.getElementById("startBtn");
+    const textDisplay = document.getElementById("textDisplay");
+    const statusText = document.getElementById("statusText");
+    const scoreDisplay = document.getElementById("scoreDisplay");
+
+    // Khởi tạo lần đầu
+    changeMode(1);
+
+    function changeMode(num) {
+        currentMode = num;
+        // Cập nhật UI nút bấm
+        document.querySelectorAll('.mode-btn').forEach((btn, idx) => {
+            btn.classList.toggle('active', idx === num - 1);
+        });
+        
+        // Lấy ngẫu nhiên một từ/cụm từ từ thư viện
+        const options = library[num];
+        const selected = options[Math.floor(Math.random() * options.length)];
+        
+        renderText(selected);
+    }
+
+    function renderText(data) {
+        currentText = data.char;
+        textDisplay.innerHTML = "";
+        
+        // Chia tách từng ký tự để hiển thị
+        const chars = data.char.split("");
+        const pinyins = data.pinyin.split(" ");
+
+        chars.forEach((c, i) => {
+            textDisplay.innerHTML += `
+                <div class="word-box">
+                    <span class="pinyin">${pinyins[i] || ""}</span>
+                    <span class="char" id="char-${i}">${c}</span>
+                </div>
+            `;
+        });
+        scoreDisplay.innerText = "";
+        statusText.innerText = `Đã sẵn sàng cấp độ ${currentMode} từ`;
+    }
+
+    startBtn.addEventListener("click", () => {
+        if (subscriptionKey.includes("YOUR")) return alert("Vui lòng nhập Key Azure!");
+        
+        // Reset màu sắc trước khi nói
+        document.querySelectorAll('.char').forEach(c => c.className = 'char');
+        statusText.innerText = "Đang lắng nghe...";
+        startBtn.disabled = true;
+
+        const speechConfig = SpeechSDK.SpeechConfig.fromSubscription(subscriptionKey, serviceRegion);
+        speechConfig.speechRecognitionLanguage = "zh-TW"; 
+
+        const audioConfig = SpeechSDK.AudioConfig.fromDefaultMicrophoneInput();
+        const assessmentConfig = new SpeechSDK.PronunciationAssessmentConfig(
+            currentText,
+            SpeechSDK.PronunciationAssessmentGradingSystem.HundredMark,
+            SpeechSDK.PronunciationAssessmentGranularity.Word,
+            true
+        );
+
+        const recognizer = new SpeechSDK.SpeechRecognizer(speechConfig, audioConfig);
+// Dữ liệu mẫu (Phồn thể - Pinyin)
+    const library = {
+        1: [{ char: "學", pinyin: "xué" }, { char: "好", pinyin: "hǎo" }, { char: "聽", pinyin: "tīng" }],
+        2: [{ char: "朋友", pinyin: "péng yǒu" }, { char: "謝謝", pinyin: "xiè xiè" }, { char: "再見", pinyin: "zài jiàn" }],
+        3: [{ char: "我愛你", pinyin: "wǒ ài nǐ" }, { char: "好漂亮", pinyin: "hǎo piào liàng" }, { char: "沒關係", pinyin: "méi guān xì" }]
+    };
+
+    let currentMode = 1;
+    let currentText = "";
+    const startBtn = document.getElementById("startBtn");
+    const textDisplay = document.getElementById("textDisplay");
+    const statusText = document.getElementById("statusText");
+    const scoreDisplay = document.getElementById("scoreDisplay");
+
+    // Khởi tạo lần đầu
+    changeMode(1);
+
+    function changeMode(num) {
+        currentMode = num;
+        // Cập nhật UI nút bấm
+        document.querySelectorAll('.mode-btn').forEach((btn, idx) => {
+            btn.classList.toggle('active', idx === num - 1);
+        });
+        
+        // Lấy ngẫu nhiên một từ/cụm từ từ thư viện
+        const options = library[num];
+        const selected = options[Math.floor(Math.random() * options.length)];
+        
+        renderText(selected);
+    }
+
+    function renderText(data) {
+        currentText = data.char;
+        textDisplay.innerHTML = "";
+        
+        // Chia tách từng ký tự để hiển thị
+        const chars = data.char.split("");
+        const pinyins = data.pinyin.split(" ");
+
+        chars.forEach((c, i) => {
+            textDisplay.innerHTML += `
+                <div class="word-box">
+                    <span class="pinyin">${pinyins[i] || ""}</span>
+                    <span class="char" id="char-${i}">${c}</span>
+                </div>
+            `;
+        });
+        scoreDisplay.innerText = "";
+        statusText.innerText = `Đã sẵn sàng cấp độ ${currentMode} từ`;
+    }
+
+    startBtn.addEventListener("click", () => {
+        if (subscriptionKey.includes("YOUR")) return alert("Vui lòng nhập Key Azure!");
+        
+        // Reset màu sắc trước khi nói
+        document.querySelectorAll('.char').forEach(c => c.className = 'char');
+        statusText.innerText = "Đang lắng nghe...";
+        startBtn.disabled = true;
+
+        const speechConfig = SpeechSDK.SpeechConfig.fromSubscription(subscriptionKey, serviceRegion);
+        speechConfig.speechRecognitionLanguage = "zh-TW"; 
+
+        const audioConfig = SpeechSDK.AudioConfig.fromDefaultMicrophoneInput();
+        const assessmentConfig = new SpeechSDK.PronunciationAssessmentConfig(
+            currentText,
+            SpeechSDK.PronunciationAssessmentGradingSystem.HundredMark,
+            SpeechSDK.PronunciationAssessmentGranularity.Word,
+            true
+        );
+
+        const recognizer = new SpeechSDK.SpeechRecognizer(speechConfig, audioConfig);
